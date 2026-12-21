@@ -1,5 +1,7 @@
 import json
+import os
 import re
+import signal
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -96,10 +98,22 @@ class Failover:
 
     def _run(self, command, prompt, provider, account=None, env=None):
         try:
-            return subprocess.run(
-                command, input=prompt, text=True, encoding="utf-8", capture_output=True,
-                timeout=self.timeout, env=env, check=False,
-            )
+            with subprocess.Popen(
+                command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding="utf-8", env=env, start_new_session=os.name == "posix",
+            ) as process:
+                try:
+                    stdout, stderr = process.communicate(prompt, timeout=self.timeout)
+                except subprocess.TimeoutExpired:
+                    if os.name == "posix":
+                        try:
+                            os.killpg(process.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                    else:
+                        process.kill()
+                    raise
+                return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
         except subprocess.TimeoutExpired:
             category = "timeout"
         except UnicodeError:

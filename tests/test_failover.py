@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -13,6 +14,22 @@ SCHEMA = {
     "additionalProperties": False,
 }
 SESSION = "08fa7c6c-d99f-40bb-b85c-bae277ed07c2"
+
+
+def mock_cli(monkeypatch, run):
+    def popen(argv, **options):
+        process = MagicMock()
+        process.__enter__.return_value = process
+
+        def communicate(prompt, **_):
+            result = run(argv, input=prompt, **options)
+            process.returncode = result.returncode
+            return result.stdout, result.stderr
+
+        process.communicate.side_effect = communicate
+        return process
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
 
 
 def test_provider_report_parses_reset_without_content():
@@ -61,7 +78,7 @@ def test_rate_limit_rotation_passes_schema_and_skips_holds(monkeypatch, tmp_path
             "structured_output": {"count": 2}, "result": "ignored", "session_id": SESSION,
         }), "")
 
-    monkeypatch.setattr(subprocess, "run", run)
+    mock_cli(monkeypatch, run)
     client = Failover(("codex",), [
         Account("a", ("cli-a",)), Account("b", ("cli-b",), {"CLAUDE_CONFIG_DIR": "/example/account-b"}),
     ], tmp_path, diagnostics=events.append)
@@ -91,7 +108,7 @@ def test_strict_claude_validation_never_retries_or_logs_answer(monkeypatch, tmp_
         calls.append(argv[0])
         return subprocess.CompletedProcess(argv, 0, output, "")
 
-    monkeypatch.setattr(subprocess, "run", run)
+    mock_cli(monkeypatch, run)
     client = Failover(("codex",), [Account("a", ("cli-a",)), Account("b", ("cli-b",))], tmp_path)
     client.codex_rest.rest()
     with pytest.raises(ProviderError) as caught:
@@ -107,7 +124,7 @@ def test_codex_ordinary_failure_is_not_rotated(monkeypatch, tmp_path):
         assert argv[0] == "codex"
         return subprocess.CompletedProcess(argv, 1, "", "login required")
 
-    monkeypatch.setattr(subprocess, "run", run)
+    mock_cli(monkeypatch, run)
     client = Failover(("codex",), [Account("a", ("cli-a",))], tmp_path)
     with pytest.raises(ProviderError, match="codex: cli-failed"):
         client.answer("answer", SCHEMA)
