@@ -125,14 +125,17 @@ class Failover:
             ) as process:
                 try:
                     stdout, stderr = process.communicate(prompt, timeout=self.timeout)
-                except subprocess.TimeoutExpired:
+                except BaseException:
                     if os.name == "posix":
                         try:
                             os.killpg(process.pid, signal.SIGKILL)
                         except ProcessLookupError:
                             pass
                     else:
-                        process.kill()
+                        try:
+                            process.kill()
+                        except ProcessLookupError:
+                            pass
                     raise
                 return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
         except subprocess.TimeoutExpired:

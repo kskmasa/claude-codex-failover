@@ -1,10 +1,27 @@
 import os
+import signal
+import subprocess
 import sys
 import time
+from unittest.mock import MagicMock
 
 import pytest
 
 from claude_codex_failover import Failover, ProviderError
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX process groups")
+def test_interrupt_kills_process_group_before_context_exit(monkeypatch, tmp_path):
+    process = MagicMock(pid=123)
+    process.__enter__.return_value = process
+    process.communicate.side_effect = KeyboardInterrupt
+    killpg = MagicMock()
+    process.__exit__.side_effect = lambda *_: killpg.assert_called_once_with(123, signal.SIGKILL)
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(os, "killpg", killpg)
+    client = Failover(("codex",), [], tmp_path)
+    with pytest.raises(KeyboardInterrupt):
+        client.answer("", {})
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX process groups")
