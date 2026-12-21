@@ -33,15 +33,18 @@ def detect_limit(error: object) -> Limit | None:
     if not isinstance(error, dict):
         return None
     detail = error.get("error")
-    if isinstance(detail, dict):
-        return detect_limit(detail)
+    nested = detect_limit(detail) if isinstance(detail, dict) else None
     kinds = (error.get("type"), error.get("code"))
-    if "usage_limit_reached" in kinds or "rate_limit_exceeded" in kinds or error.get("status") == 429:
+    if nested or "usage_limit_reached" in kinds or "rate_limit_exceeded" in kinds or error.get("status") == 429:
         minutes = error.get("limit_window_minutes")
-        window = None
+        window = nested.window if nested else None
+        if window is None and isinstance(detail, dict):
+            minutes = detail.get("limit_window_minutes", minutes)
         if type(minutes) is int and minutes > 0:
             window = "weekly" if minutes >= 10080 else "daily" if minutes >= 1440 else "short"
-        reset = error.get("resets_at")
+        reset = nested.resets_at if nested and nested.resets_at is not None else error.get("resets_at")
+        if type(reset) not in (int, float) and isinstance(detail, dict):
+            reset = detail.get("resets_at")
         return Limit(reset if type(reset) in (int, float) else None, window)
     message = error.get("message") or detail
     return detect_limit(message) if isinstance(message, str) else None
