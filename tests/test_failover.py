@@ -140,6 +140,22 @@ def test_codex_reads_stdin_without_launching_claude(tmp_path):
     assert client.answer('{"count":3}', SCHEMA).value == {"count": 3}
 
 
+def test_exact_integers_in_schema_references(monkeypatch, tmp_path):
+    def run(argv, input, **_):
+        return subprocess.CompletedProcess(argv, 0, input, "")
+
+    mock_cli(monkeypatch, run)
+    client = Failover(("codex",), [], tmp_path)
+    schema = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {"count": {"type": "integer"}, "nested": {"$ref": "#"}},
+    }
+    assert client.answer('{"nested":{"count":2.0}}', schema).value == {"nested": {"count": 2}}
+    with pytest.raises(ProviderError, match="schema-violation"):
+        client.answer('{"nested":{"count":2.0000000000000001}}', schema)
+
+
 def test_all_held_accounts_are_not_launched(tmp_path):
     client = Failover(("should-not-run",), [Account("a", ("should-not-run",))], tmp_path)
     client.codex_rest.rest()

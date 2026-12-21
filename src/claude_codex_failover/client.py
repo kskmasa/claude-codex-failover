@@ -9,7 +9,7 @@ from decimal import Decimal, DecimalException
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-from jsonschema import Draft202012Validator, validators
+from jsonschema import Draft202012Validator
 from referencing import Registry
 
 from .cooldown import RestRecord, detect_limit
@@ -46,14 +46,6 @@ class ProviderError(RuntimeError):
 
 _LABEL = re.compile(r"[a-zA-Z0-9_-]{1,64}")
 _SESSION = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
-_VALIDATOR = validators.extend(
-    Draft202012Validator,
-    type_checker=Draft202012Validator.TYPE_CHECKER.redefine(
-        "integer", lambda checker, value:
-        (value == value.to_integral_value() if isinstance(value, Decimal) else
-         Draft202012Validator.TYPE_CHECKER.is_type(value, "integer")),
-    ),
-)
 
 
 def _unique(pairs):
@@ -69,14 +61,14 @@ def _reject_constant(_):
     raise ValueError("not JSON")
 
 
-def _decimal(text: str) -> Decimal:
+def _decimal(text: str) -> Decimal | int:
     try:
         value = Decimal(text)
     except DecimalException:
         raise ValueError("invalid number") from None
     if not math.isfinite(float(value)):
         raise ValueError("number outside supported range")
-    return value
+    return int(value) if value == value.to_integral_value() else value
 
 
 def _json(text: str):
@@ -158,7 +150,7 @@ class Failover:
     def answer(self, prompt: str, schema: dict) -> Answer:
         Draft202012Validator.check_schema(schema)
         schema_json = json.dumps(schema, allow_nan=False)
-        validator = _VALIDATOR(_json(schema_json), registry=Registry())
+        validator = Draft202012Validator(_json(schema_json), registry=Registry())
         if not self.codex_rest.resting():
             run = self._run(self.codex_command, prompt, "codex")
             if run.returncode == 0:
