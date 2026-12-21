@@ -146,3 +146,8 @@ def test_all_held_accounts_are_not_launched(tmp_path):
     client.holds["a"].rest()
     with pytest.raises(ProviderError, match="claude: no-available-account"):
         client.answer("answer", SCHEMA)
+
+
+def test_case_colliding_account_names_are_rejected(tmp_path):
+    with pytest.raises(ValueError, match="invalid command, timeout, or account configuration"):
+        Failover(("codex",), [Account("Primary", ("claude",)), Account("primary", ("claude",))], tmp_path)

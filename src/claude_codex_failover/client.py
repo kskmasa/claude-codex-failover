@@ -97,7 +97,7 @@ class Failover:
         diagnostics: Callable[[Diagnostic], None] | None = None,
     ):
         names = [a.name for a in accounts]
-        if (not codex_command or timeout <= 0 or len(set(names)) != len(names)
+        if (not codex_command or timeout <= 0 or len({name.casefold() for name in names}) != len(names)
                 or any(not _LABEL.fullmatch(a.name) or not a.command for a in accounts)):
             raise ValueError("invalid command, timeout, or account configuration")
         self.codex_command = tuple(codex_command)
