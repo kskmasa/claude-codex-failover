@@ -94,6 +94,7 @@ def test_rate_limit_rotation_passes_schema_and_skips_holds(monkeypatch, tmp_path
 
 @pytest.mark.parametrize(("output", "category"), [
     ('{"structured_output":{"count":true}}', "schema-violation"),
+    ('{"structured_output":{"count":1.0000000000000001}}', "schema-violation"),
     ('{"structured_output":{"count":1,"extra":"do not log"}}', "schema-violation"),
     ('{"structured_output":{"count":1,"count":2}}', "invalid-json"),
     ('{"structured_output":{"count":1e999}}', "invalid-json"),

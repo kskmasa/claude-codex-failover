@@ -4,6 +4,7 @@ import re
 import tempfile
 import time
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 
 MAX_RESET = 8 * 24 * 60 * 60
@@ -43,8 +44,10 @@ def detect_limit(error: object) -> Limit | None:
         if type(minutes) is int and minutes > 0:
             window = "weekly" if minutes >= 10080 else "daily" if minutes >= 1440 else "short"
         reset = nested.resets_at if nested and nested.resets_at is not None else error.get("resets_at")
-        if type(reset) not in (int, float) and isinstance(detail, dict):
+        if type(reset) not in (int, float, Decimal) and isinstance(detail, dict):
             reset = detail.get("resets_at")
+        if isinstance(reset, Decimal):
+            reset = float(reset)
         return Limit(reset if type(reset) in (int, float) else None, window)
     message = error.get("message") or detail
     return detect_limit(message) if isinstance(message, str) else None

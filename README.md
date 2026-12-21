@@ -53,6 +53,8 @@ print(answer.value["headline"])
 - **Claude command contract:** the library appends
   `-p --output-format json --tools "" --json-schema <schema>` and validates the
   envelope's `structured_output` against the same Draft 2020-12 schema.
+  Fractional and exponent-form numbers are returned as `decimal.Decimal` to
+  preserve the precision used for validation.
   It does not salvage JSON from prose or fetch remote schema references.
   Account environments are optional complete subprocess environments, not
   overlays. Configure credentials outside the library. This is not a sandbox:
